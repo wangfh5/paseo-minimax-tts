@@ -6,4 +6,4 @@ Automatic speech is off by default. **Synthesize** generates audio as soon as a 
 
 Only the daemon talks to MiniMax, sending the reply's text. Before sending, it shortens long file paths and URLs to their last meaningful name and strips Markdown and LaTeX markup, so they are not read out character by character. The key is stored in `~/.paseo-minimax-tts/settings.json`, readable only by your user and never sent back to the app. Generated audio is cached in `~/.paseo-minimax-tts/audio` (512 MB by default), so replaying a reply is not billed again.
 
-Playback works on desktop and web, not in the native iOS or Android apps. Player rows live in daemon memory and disappear when the daemon restarts. If an agent splits its answer into several messages, only the last one is read.
+Desktop and web get the full player. The iOS and Android apps play replies through Paseo's audio playback, which cannot pause, seek, or stop, so a reply plays to the end once started. Player rows live in daemon memory and disappear when the daemon restarts. If an agent splits its answer into several messages, only the last one is read.

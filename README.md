@@ -37,7 +37,7 @@ Screenshots captured from the Paseo web app on macOS, cropped to the plugin cont
 ## Requirements and installation
 
 - Paseo 0.11.4 or newer. It was developed and verified on 0.11.4, in the web app.
-- Desktop and web use browser audio. Native iOS and Android playback is not supported yet.
+- Desktop and web use browser audio with the full player. The iOS and Android apps use Paseo's `playAudio`, which only plays to the end: the row shows Play and then `Playing…`, with no pause, progress bar, or stop button, and other rows wait until the current reply finishes. The now-playing row only opens the chat. Tested on a phone: playback pauses while the app is in the background and continues when you return to it.
 - A MiniMax API key. Synthesis is billed to your MiniMax account.
 
 Plugins are trusted, unsandboxed code. Review the source and make sure plugins are enabled on your daemon, then:
