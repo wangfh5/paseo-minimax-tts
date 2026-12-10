@@ -218,12 +218,54 @@ function cleanPaths(text: string): string {
 
 function cleanIdentifiers(text: string): string {
   return text
+    // Drop parenthesized machine IDs (SiYuan block/notebook IDs, UUIDs, long hex hashes) so they don't leave empty brackets.
+    .replace(/[ \t]*[（(][ \t]*(?:\d{12,16}-[a-z0-9]{5,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{16,})[ \t]*[）)]/gi, "")
+    .replace(/\b\d{12,16}-[a-z0-9]{5,12}\b/gi, "")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, id => id.slice(0, 8))
     .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{24,}\b/gi, hash => hash.slice(0, 7));
 }
 
+export function stripThinkTags(text: string): string {
+  return text
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .trim();
+}
+
+// Heuristic for `smart` mode: runs on raw Markdown BEFORE rule cleaning so code/ID signals are preserved.
+export function needsLlmClean(text: string): boolean {
+  const raw = text.trim();
+  if (!raw) return false;
+  // 1. Fenced code blocks
+  if (/^[ \t]*(?:```|~~~)/m.test(raw)) return true;
+  // 2. Markdown tables (divider line or >=2 pipe rows)
+  if (/^[ \t]*\|?(?:[ \t]*:?-{2,}:?[ \t]*\|)+[ \t]*:?-{2,}:?[ \t]*\|?[ \t]*$/m.test(raw)) return true;
+  if ((raw.match(/^[ \t]*\|.+\|[ \t]*$/gm)?.length ?? 0) >= 2) return true;
+  // 3. Display or inline LaTeX math
+  if (/\$\$[\s\S]+?\$\$/.test(raw)) return true;
+  const inlineMath = raw.match(/(?<![\\$])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g);
+  if (inlineMath?.some(m => !/^\$\d[\d,.]*(?:\s+\w+|\s*-\s*)?\$$/.test(m))) return true;
+  // 4. Machine IDs: SiYuan timestamp IDs, UUIDs, long hex hashes, or long mixed alphanumeric+hyphen tokens
+  if (/\b\d{12,16}-[a-z0-9]{5,12}\b/i.test(raw)) return true;
+  if (/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.test(raw)) return true;
+  if (/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{16,}\b/i.test(raw)) return true;
+  if (/\b(?=[a-z0-9_-]*\d)(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{18,}\b/i.test(raw)) return true;
+  // 5. Code / CLI syntax: function calls with args, CLI --flags=, or >=3 inline code spans
+  if (/\b[a-z_][a-z0-9_]*\([^)\n]{2,}\)/i.test(raw)) return true;
+  if (/--[a-z0-9-]+=\S+/i.test(raw)) return true;
+  if ((raw.match(/`[^`\n]+`/g)?.length ?? 0) >= 3) return true;
+  // 6. Multiple URLs or deep file paths
+  if ((raw.match(/(?:https?|wss?|file):\/\/\S+/gi)?.length ?? 0) >= 2) return true;
+  if ((raw.match(/(?<![A-Za-z0-9_/])(?:~\/|\.\.?\/|\/)[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._@+~-]+)+/g)?.length ?? 0) >= 2) return true;
+  // 7. High technical symbol density
+  const nonWs = raw.replace(/\s+/g, "").length;
+  const techSymbols = raw.match(/[`_\\=<>{}[\]|~]/g)?.length ?? 0;
+  if (techSymbols >= 12 || (techSymbols >= 6 && nonWs > 0 && techSymbols / nonWs > 0.025)) return true;
+  return false;
+}
+
 export function prepareSpeechText(text: string): string {
-  let out = text.replace(/\r\n?/g, "\n");
+  let out = stripThinkTags(text).replace(/\r\n?/g, "\n");
   // Drop reference-style link definition lines: [ref]: https://...
   out = out.replace(/^[ \t]*\[[^\]]+\]:[ \t]*\S+(?:[ \t]+["'(].*["')])?[ \t]*$/gm, "");
   // Strip fenced code block delimiters (keep inner text so code-only replies still speak).

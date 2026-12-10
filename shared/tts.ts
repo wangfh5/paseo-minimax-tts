@@ -4,12 +4,66 @@ import { z } from "zod";
 export const modeSchema = z.enum(["off","synthesize","play"]);
 export type Mode = z.infer<typeof modeSchema>;
 export const modeOptions = [{label:"Off",value:"off"},{label:"Synthesize",value:"synthesize"},{label:"Play",value:"play"}] as const;
+
+export const cleanModeSchema = z.enum(["off","smart","always"]);
+export type CleanMode = z.infer<typeof cleanModeSchema>;
+export const cleanModeOptions = [{label:"Off",value:"off"},{label:"Smart",value:"smart"},{label:"Always",value:"always"}] as const;
+
+export const cleanBackendSchema = z.enum(["minimax","paseo"]);
+export type CleanBackend = z.infer<typeof cleanBackendSchema>;
+export const cleanBackendOptions = [{label:"MiniMax",value:"minimax"},{label:"Paseo provider",value:"paseo"}] as const;
+
+export const defaultCleanPrompt =
+ "将下面这段回复改写为适合语音朗读的自然口语纯文本。保留原意、结论和语种，不要添加任何解释、前缀、引号或额外内容，不要调用任何工具。将 Markdown 格式、代码块、函数调用参数、长路径、URL 以及无意义的机器 ID 或哈希（如思源块 ID、UUID、commit hash）自然省略或概括为口语表达；保留关键版本号、名称和核心数据。";
+
 export const chatsSchema = z.record(z.string(),modeSchema);
 export const modesSchema = z.object({ auto:modeSchema, chats:chatsSchema });
-export const settingsSchema = z.object({ model:z.string().min(1).max(100), voice:z.string().min(1).max(200), region:z.enum(["cn","global"]), auto:modeSchema, cacheMb:z.number().int().min(1).max(100000).default(512) });
-export const defaults = { model:"speech-2.8-hd", voice:"Chinese (Mandarin)_Warm_Girl", region:"cn" as const, auto:"off" as const, cacheMb:512 };
+export const settingsSchema = z.object({
+ model:z.string().min(1).max(100),
+ voice:z.string().min(1).max(200),
+ region:z.enum(["cn","global"]),
+ auto:modeSchema,
+ cacheMb:z.number().int().min(1).max(100000).default(512),
+ cleanMode:cleanModeSchema.default("off"),
+ cleanBackend:cleanBackendSchema.default("minimax"),
+ cleanMinimaxModel:z.string().max(120).default("MiniMax-M3.1-Flash"),
+ cleanProvider:z.string().max(120).default(""),
+ cleanModel:z.string().max(200).nullable().default(null),
+ cleanThinking:z.string().max(120).nullable().default(null),
+ cleanPrompt:z.string().max(4000).default(""),
+});
+export type PublicSettings = z.infer<typeof settingsSchema>;
+export const defaults: PublicSettings = {
+ model:"speech-2.8-hd",
+ voice:"Chinese (Mandarin)_Warm_Girl",
+ region:"cn",
+ auto:"off",
+ cacheMb:512,
+ cleanMode:"off",
+ cleanBackend:"minimax",
+ cleanMinimaxModel:"MiniMax-M3.1-Flash",
+ cleanProvider:"",
+ cleanModel:null,
+ cleanThinking:null,
+ cleanPrompt:"",
+};
+
+export const providerItemSchema = z.object({ id:z.string(), label:z.string() });
+export const providerModelSchema = z.object({
+ id:z.string(),
+ label:z.string(),
+ isDefault:z.boolean(),
+ legacy:z.boolean(),
+ thinking:z.array(z.object({ id:z.string(), label:z.string() })),
+ defaultThinking:z.string().nullable(),
+});
+export type ProviderModel = z.infer<typeof providerModelSchema>;
+
 export const getSettings = defineRpc({ name:"settings.get", input:z.object({}), output:settingsSchema.extend({hasKey:z.boolean()}) });
 export const saveSettings = defineRpc({name:"settings.save",input:settingsSchema.extend({apiKey:z.string().max(4096).optional(),clearKey:z.boolean().optional()}),output:z.object({ok:z.boolean()})});
+export const listProviders = defineRpc({ name:"providers.list", input:z.object({}), output:z.array(providerItemSchema) });
+export const listProviderModels = defineRpc({ name:"providers.models", input:z.object({ provider:z.string().min(1) }), output:z.array(providerModelSchema) });
+export const listMinimaxModels = defineRpc({ name:"minimax.models", input:z.object({ region:z.enum(["cn","global"]).optional() }), output:z.object({ models:z.array(z.string()), error:z.string().nullable() }) });
 export const cacheStatsSchema = z.object({ files:z.number(), bytes:z.number() });
 export const getCacheStats = defineRpc({name:"cache.stats",input:z.object({}),output:cacheStatsSchema});
 export const clearCache = defineRpc({name:"cache.clear",input:z.object({}),output:cacheStatsSchema});
