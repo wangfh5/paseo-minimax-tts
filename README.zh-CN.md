@@ -64,9 +64,9 @@ paseo plugin add /absolute/path/to/paseo-minimax-tts
 5. 需要自动朗读时，在设置页把 **Automatic speech** 选为 Synthesize 或 Play 并保存；区域、模型、音色收在 **Advanced** 中。只想对某个聊天开启或关闭，点该聊天播放器行右侧的 **Auto**，选 Off / Synthesize / Play，仅对之后结束的回复生效；未单独设置的聊天沿用全局默认。
 6. 需要 LLM 清洗时，在 **Speech cleaning (LLM)** 选择 Smart 或 Always，再选 **MiniMax** 或 **Paseo provider** 及模型并保存；清洗提示词也可在这里替换。
 
-设置页集中管理密钥、全局自动语音模式、区域、模型、音色与音频缓存。下图已展开 **Advanced**；已保存的密钥不会回显。截图早于 **Speech cleaning (LLM)** 部分，因此图中没有这一项。
+设置页集中管理密钥、全局自动语音模式、LLM 清洗、区域、模型、音色与音频缓存。下图中 LLM 清洗选为 Smart，并已展开 **Advanced**；已保存的密钥不会回显。
 
-<img src="docs/images/settings.png" alt="MiniMax 语音设置：自动语音模式、国内与国际区域、模型、音色和音频缓存管理" width="640">
+<img src="docs/images/settings.png" alt="MiniMax 语音设置：自动语音模式、设为 Smart 的 LLM 清洗、国内与国际区域、模型、音色和音频缓存管理" width="640">
 
 默认模型为 `speech-2.8-hd`，音色为 `Chinese (Mandarin)_Warm_Girl`，区域为 `cn`，LLM 清洗为 Off；开启后默认使用 MiniMax 的 `MiniMax-M3.1-Flash`。密钥由用户提供。国内订阅密钥与按量付费密钥的额度不同，请使用与账户及接口匹配的密钥。
 
