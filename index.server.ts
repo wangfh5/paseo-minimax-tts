@@ -57,11 +57,13 @@ export default function contribute(server: PluginServerContext) {
   };
 
   // One job per reply: manual Play, auto-synthesis and auto-play share the cached audio and the running job.
-  const speak = (id: string, paseo: Paseo): Promise<Speech> => {
+  // `wanted` lets automatic speech show as working while it waits to learn whether the chat still exists.
+  const speak = (id: string, paseo: Paseo, wanted?: Promise<boolean>): Promise<Speech> => {
     const running = jobs.get(id);
     if (running) return running.done;
     const controller = new AbortController();
     const done = (async () => {
+      if (wanted && !(await wanted)) throw new Error("This chat was archived or deleted");
       const settings = await loadSettings();
       const key = cacheKey(settings, id);
       const hit = await cache.get(key);
@@ -165,19 +167,32 @@ export default function contribute(server: PluginServerContext) {
   server.addHook("agent.turn.after", async (event, { paseo }) => {
     // Never synthesize replies from background helper agents (including our own cleaner).
     if (event.agent.background || event.agent.metadata?.["minimax-tts.cleaner"] === true) return;
-    const text = await turnReply(paseo.agents.ref(event.agent.id).timeline, event.outcome.kind, event.turnId);
+    const agent = paseo.agents.ref(event.agent.id);
+    const text = await turnReply(agent.timeline, event.outcome.kind, event.turnId);
     if (!text) return;
     const settings = await loadSettings().catch(() => null);
     const id = randomUUID();
     const auto: Mode = settings ? (settings.chats[event.agent.id] ?? settings.auto) : "off";
     replies.push({ id, agentId: event.agent.id, title: event.agent.title || event.agent.id, text, createdAt: Date.now(), auto });
     while (replies.length > 20) replies.shift();
-    if (auto !== "off") void speak(id, paseo).catch((error) => console.error("MiniMax auto synthesis failed:", String(error)));
-    // The inline player row under the reply.
-    await paseo.agents
-      .ref(event.agent.id)
-      .timeline.append({ type: "plugin", id, kind: speechKind, version: 1, data: { replyId: id } })
-      .catch((error) => console.error("MiniMax timeline row failed", error));
+    // The inline player row under the reply. Resolves to false when the chat is gone, true otherwise.
+    const wanted = agent.timeline
+      .append({ type: "plugin", id, kind: speechKind, version: 1, data: { replyId: id } })
+      .then(
+        () => true,
+        async (error) => {
+          // Scheduled runs are archived as soon as they finish, and Paseo refuses rows for archived agents.
+          const gone = await agent.refresh().then((found) => !found || !!found.agent.archivedAt, () => false);
+          if (!gone) console.error("MiniMax timeline row failed", error);
+          return !gone;
+        },
+      );
+    if (auto !== "off") {
+      void speak(id, paseo, wanted).catch(async (error) => {
+        if (await wanted) console.error("MiniMax auto synthesis failed:", String(error));
+      });
+    }
+    if (!(await wanted)) replies.splice(0, replies.length, ...replies.filter((x) => x.id !== id));
   });
 
   return () => {
