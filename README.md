@@ -68,9 +68,9 @@ After editing the source, run `paseo plugin reload paseo-minimax-tts`. There is 
 5. For automatic speech, choose `Synthesize` or `Play` under **Automatic speech** and save. To change it for one chat only, use **Auto** in that chat's player row. A chat setting applies to replies that finish afterwards, and chats you have not set follow the global default. Region, model and voice are under **Advanced**.
 6. For LLM cleaning, choose `Smart` or `Always` under **Speech cleaning (LLM)**, pick **MiniMax** or **Paseo provider** and a model, and save. You can also replace the cleaning prompt there.
 
-The settings page brings together the API key, global automatic speech mode, region, model, voice, and audio cache. **Advanced** is expanded below; the saved key is never displayed. The screenshot predates the **Speech cleaning (LLM)** section.
+The settings page brings together the API key, global automatic speech mode, LLM speech cleaning, region, model, voice, and audio cache. Below, cleaning is set to `Smart` and **Advanced** is expanded; the saved key is never displayed.
 
-<img src="docs/images/settings.png" alt="MiniMax speech settings with automatic speech modes, China and Global regions, model, voice, and audio cache controls" width="640">
+<img src="docs/images/settings.png" alt="MiniMax speech settings with automatic speech modes, LLM speech cleaning set to Smart, China and Global regions, model, voice, and audio cache controls" width="640">
 
 Defaults: model `speech-2.8-hd`, voice `Chinese (Mandarin)_Warm_Girl`, region `cn`, LLM cleaning `Off`. When LLM cleaning is on, it uses MiniMax with `MiniMax-M3.1-Flash` unless you change it. You provide the key. Keys for China subscriptions and pay-as-you-go accounts have different quotas, so use the key that matches your account and region.
 
