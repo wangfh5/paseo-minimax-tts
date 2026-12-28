@@ -32,6 +32,7 @@ Screenshots captured from the Paseo web app on macOS, cropped to the plugin cont
 - **Speech-friendly text cleanup.** Before synthesis, Markdown formatting, links, bare URLs, long file paths, inline LaTeX math, and long hashes/UUIDs are simplified so replies do not read entire directory trees or URLs aloud.
 - **Optional LLM speech cleaning, off by default.** A language model can rewrite a reply into natural spoken text before synthesis. `Off` uses only the built-in rules above. `Smart` calls the model only when a reply contains things like code, tables, math, machine IDs, or several paths or URLs, and leaves plain prose to the rules. `Always` rewrites every reply. The model is either a MiniMax text model, using the same API key, or any provider set up in Paseo. If it fails or times out, the built-in rules are used instead.
 - **Any length.** Long replies are split at paragraph and sentence boundaries, synthesized part by part and joined into one file. Finished parts are cached, so a retry after a failure only pays for the remaining parts.
+- **Speech for other plugins.** Another plugin on the same daemon can have any text spoken with your settings; see [For other plugins](#for-other-plugins). [Homebot Channels](https://github.com/wangfh5/paseo-homebot-channels) uses it for voice replies in Slack and Feishu.
 - **Disk cache with a size limit** that you set and can clear from the settings page.
 - Only the last assistant message after a successful turn is read. Tool calls, reasoning and intermediate assistant messages are never joined into it.
 
@@ -81,7 +82,8 @@ Defaults: model `speech-2.8-hd`, voice `Chinese (Mandarin)_Warm_Girl`, region `c
 - The key and settings are stored in `~/.paseo-minimax-tts/settings.json` of the daemon user (directory `0700`, file `0600`). This is plain text protected by file permissions, not an encrypted vault. On Windows these permissions are not enforced.
 - The settings RPC only reports whether a key exists and never returns it. Leaving the key field empty keeps the old key, and you can delete it.
 - The text of the latest 20 replies is kept only in daemon memory and is cleared on reload or restart.
-- Generated audio is cached as plain MP3 files in `~/.paseo-minimax-tts/audio/` (directory `0700`, files `0600`, named by hash). A reply you have already synthesized plays again without being billed again, also after a plugin reload or a daemon restart, because its player row stays in the chat (checked on Paseo 0.22.3). The total size limit defaults to 512 MB and is set under **Audio cache** in the settings page, which also shows current usage and can clear the cache. The least recently used files are removed first, and lowering the limit takes effect immediately. The limit is a hard cap, so a single recording larger than the limit is not cached and must be synthesized again to replay. The cache key includes the model, voice and LLM cleaning settings, so changing any of them generates new audio. Delete the directory if you no longer want it. If a reply's text is gone from memory and its audio has been evicted, it cannot be synthesized again.
+- Generated audio is cached as plain MP3 files in `~/.paseo-minimax-tts/audio/` (directory `0700`, files `0600`, named by hash). Audio is found by a reply's text, so the same text is billed once, whether a player row, automatic speech or another plugin asks for it. A reply you have already synthesized plays again without being billed again, also after a plugin reload or a daemon restart, because its player row stays in the chat (checked on Paseo 0.22.3). The total size limit defaults to 512 MB and is set under **Audio cache** in the settings page, which also shows current usage and can clear the cache. The least recently used files are removed first, and lowering the limit takes effect immediately. The limit is a hard cap, so a single recording larger than the limit is not cached and must be synthesized again to replay. The cache key includes the model, voice and LLM cleaning settings, so changing any of them generates new audio. Delete the directory if you no longer want it. If a reply's text is gone from memory and its audio has been evicted, it cannot be synthesized again.
+- Any plugin on this daemon can request speech, which is billed to your account. It gets the audio, never the key.
 - Do not commit keys, settings, generated audio or `node_modules`.
 
 ## Limitations
@@ -95,6 +97,13 @@ Defaults: model `speech-2.8-hd`, voice `Chinese (Mandarin)_Warm_Girl`, region `c
 - Speech has only been tested against the China region. Requests to the global region are covered by mocked tests only.
 - `npm audit` reports upstream warnings. They come from the development toolchain of `react-native`; the plugin ships no runtime dependencies.
 
+## For other plugins
+
+Two RPCs of plugin `paseo-minimax-tts` let another plugin on the same daemon speak text. They are called like any plugin RPC, for example with `invokePluginRpc` on a client connection.
+
+- `settings.get` with `{}` tells whether it can work: `speaksText` is `true` in versions that have the RPC below, and `hasKey` says whether an API key is saved.
+- `speech.speak-text` with `{ text }` (1 to 10,000 characters, Markdown allowed) returns `{ audio: { base64, mimeType: "audio/mpeg" } }`. The text is cleaned, split, synthesized and cached like a reply. Paseo ends every plugin RPC after 30 seconds, so after 20 seconds it returns `{ audio: null }` while the work goes on: call it again with the same text until the audio is there. Repeated calls join the running work and are not billed again. A failure is thrown as an error.
+
 ## Development
 
 ```sh
@@ -106,7 +115,7 @@ npx tsx server/rpc-check.ts ws://127.0.0.1:6767/ws
 npx tsx server/rpc-check.ts ws://127.0.0.1:6767/ws --synthesize-latest
 ```
 
-The tests cover final message selection, settings storage and migration, speech text cleanup, LLM cleaning and its fallback, mocked MiniMax requests, archived chats, text splitting and MP3 joining, the disk cache (limits, eviction, concurrency), the auto-play queue, player state and seeking, and native isolation. The synthesis command above does not play any sound, but warn people before you test playback so other connected devices do not start speaking unexpectedly.
+The tests cover final message selection, settings storage and migration, speech text cleanup, LLM cleaning and its fallback, mocked MiniMax requests, speech for other plugins, archived chats, text splitting and MP3 joining, the disk cache (limits, eviction, concurrency), the auto-play queue, player state and seeking, and native isolation. The synthesis command above does not play any sound, but warn people before you test playback so other connected devices do not start speaking unexpectedly.
 
 Layout: `client/` is the UI and player, `server/` holds credential storage, reply selection, text cleaning, the cache and MiniMax requests, and `shared/` has the RPC contracts. `OVERVIEW.md` is the plugin page shown inside Paseo.
 

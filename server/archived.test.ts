@@ -9,6 +9,7 @@ process.env.HOME=process.env.USERPROFILE=home;
 mkdirSync(join(home,".paseo-minimax-tts"));
 writeFileSync(join(home,".paseo-minimax-tts","settings.json"),JSON.stringify({model:"m",voice:"v",region:"cn",auto:"synthesize",apiKey:"test"}));
 test.after(()=>rmSync(home,{recursive:true,force:true}));
+let turns=0;
 // Finishes one turn against a fake daemon and reports the speech requests, logged errors and listed replies.
 async function finishTurn(t:test.TestContext,append:()=>Promise<unknown>,refresh:()=>Promise<unknown>){
  const {default:contribute}=await import("../index.server");
@@ -17,7 +18,8 @@ async function finishTurn(t:test.TestContext,append:()=>Promise<unknown>,refresh
  t.mock.method(globalThis,"fetch",async()=>{requests++;return new Response(JSON.stringify({base_resp:{status_code:0},data:{audio:"00"}}));});
  const handlers=new Map<string,(input:unknown,context:unknown)=>any>();let hook:any;
  const dispose=contribute({handle:(contract:{name:string},handler:any)=>{handlers.set(contract.name,handler);},addHook:(_name:string,handler:any)=>{hook=handler;}} as any) as ()=>void;
- const entries=[{turnId:"t",item:{type:"user_message",text:"hi"}},{turnId:"t",item:{type:"assistant_message",text:"hello"}}];
+ // A new text each time: the same one would come from the cache.
+ const entries=[{turnId:"t",item:{type:"user_message",text:"hi"}},{turnId:"t",item:{type:"assistant_message",text:`hello ${++turns}`}}];
  const paseo={agents:{ref:()=>({timeline:{refetch:async()=>({entries}),append},refresh})}};
  await hook({agent:{id:"a",title:"A"},turnId:"t",outcome:{kind:"completed"}},{paseo});
  const {items}=handlers.get("replies.list")!({},{paseo});

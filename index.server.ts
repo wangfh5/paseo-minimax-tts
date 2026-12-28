@@ -1,5 +1,5 @@
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
   getSettings,
@@ -11,6 +11,7 @@ import {
   setChatMode,
   listReplies,
   synthesize,
+  speakText,
   speechStatus,
   cancel,
   getCacheStats,
@@ -28,14 +29,22 @@ type Settings = Awaited<ReturnType<typeof loadSettings>>;
 type Speech = Awaited<ReturnType<typeof renderSpeech>>;
 type Paseo = PluginHandlerContext["paseo"];
 
+/** How long `speech.speak-text` waits before it answers "still working": well under Paseo's 30 second limit for an RPC. */
+const speakWaitMs = 20_000;
+
+// Audio belongs to a reply's text, so a reply that another plugin has spoken too is synthesized and billed once. The
+// row's own part keeps two replies with the same text apart in the player. Older IDs have no text part.
+const textKey = (text: string) => createHash("sha256").update(text).digest("hex");
+const audioKey = (replyId: string) => replyId.split(".")[1] ?? replyId;
+
 export default function contribute(server: PluginServerContext) {
   const replies: Array<{ id: string; agentId: string; title: string; text: string; createdAt: number; auto: Mode }> = [];
-  // Keep LLM-cleaned text per (clean config, reply id) so TTS retries do not pay for LLM cleaning again.
+  // Keep LLM-cleaned text per (clean config, audio key) so TTS retries do not pay for LLM cleaning again.
   const cleanedTexts = new Map<string, string>();
   // Audio survives reloads and restarts; the key includes model, voice, and cleaning config so changes never replay stale audio.
   const cache = audioCache(join(storageDir, "audio"));
-  const cacheKey = (settings: Settings, id: string) =>
-    `${settings.model}\0${settings.voice}\0${cleanFingerprint(settings)}\0${id}`;
+  const cacheKey = (settings: Settings, audio: string) =>
+    `${settings.model}\0${settings.voice}\0${cleanFingerprint(settings)}\0${audio}`;
   const partKey = ({ model, voice }: Settings, part: string) => `${model}\0${voice}\0part\0${part}`;
   const cacheBytes = ({ cacheMb }: Settings) => cacheMb * 1024 * 1024;
   const jobs = new Map<string, { done: Promise<Speech>; controller: AbortController }>();
@@ -53,28 +62,28 @@ export default function contribute(server: PluginServerContext) {
   };
   const modes = ({ auto, chats }: Settings) => ({ auto, chats });
   const stop = (id?: string) => {
-    for (const [key, job] of jobs) if (!id || key === id) job.controller.abort();
+    for (const [key, job] of jobs) if (!id || key === audioKey(id)) job.controller.abort();
   };
 
-  // One job per reply: manual Play, auto-synthesis and auto-play share the cached audio and the running job.
+  // One job per text: manual Play, auto-synthesis, auto-play and other plugins share the cached audio and the running job.
+  // `text` is null when only the cache can still have the audio.
   // `wanted` lets automatic speech show as working while it waits to learn whether the chat still exists.
-  const speak = (id: string, paseo: Paseo, wanted?: Promise<boolean>): Promise<Speech> => {
-    const running = jobs.get(id);
+  const speak = (audio: string, text: string | null, paseo: Paseo, wanted?: Promise<boolean>): Promise<Speech> => {
+    const running = jobs.get(audio);
     if (running) return running.done;
     const controller = new AbortController();
     const done = (async () => {
       if (wanted && !(await wanted)) throw new Error("This chat was archived or deleted");
       const settings = await loadSettings();
-      const key = cacheKey(settings, id);
+      const key = cacheKey(settings, audio);
       const hit = await cache.get(key);
       if (hit) return { base64: hit, mimeType: "audio/mpeg" as const };
-      const reply = replies.find((x) => x.id === id);
-      if (!reply) throw new Error("Reply expired or unavailable; only live completed turns are collected");
+      if (text === null) throw new Error("Reply expired or unavailable; only live completed turns are collected");
 
-      const cleanKey = `${cleanFingerprint(settings)}\0${id}`;
+      const cleanKey = `${cleanFingerprint(settings)}\0${audio}`;
       let prepared = cleanedTexts.get(cleanKey);
       if (prepared === undefined) {
-        prepared = await cleanTextForSpeech(reply.text, settings, paseo, controller.signal);
+        prepared = await cleanTextForSpeech(text, settings, paseo, controller.signal);
         cleanedTexts.set(cleanKey, prepared);
         while (cleanedTexts.size > 40) {
           const oldest = cleanedTexts.keys().next().value;
@@ -85,28 +94,28 @@ export default function contribute(server: PluginServerContext) {
       if (controller.signal.aborted) throw new Error("Synthesis canceled");
 
       const limit = cacheBytes(settings);
-      const audio = await renderSpeech(prepared, settings, controller.signal, fetch, {
+      const speech = await renderSpeech(prepared, settings, controller.signal, fetch, {
         get: (part) => cache.get(partKey(settings, part)),
         put: (part, base64) => cache.put(partKey(settings, part), base64, limit),
       });
       if (controller.signal.aborted) throw new Error("Synthesis canceled");
-      await cache.put(key, audio.base64, limit);
+      await cache.put(key, speech.base64, limit);
       for (const part of speechParts(prepared)) await cache.remove(partKey(settings, part));
-      return audio;
+      return speech;
     })()
       .catch((error) => {
         throw controller.signal.aborted ? new Error("Synthesis canceled") : error;
       })
       .finally(() => {
-        jobs.delete(id);
+        jobs.delete(audio);
       });
-    jobs.set(id, { done, controller });
+    jobs.set(audio, { done, controller });
     return done;
   };
 
   server.handle(getSettings, async () => {
     const { apiKey, chats, ...publicSettings } = await loadSettings();
-    return { ...publicSettings, hasKey: !!apiKey };
+    return { ...publicSettings, hasKey: !!apiKey, speaksText: true as const };
   });
   server.handle(saveSettings, async (input) => {
     const { apiKey, clearKey, ...settings } = input;
@@ -152,13 +161,20 @@ export default function contribute(server: PluginServerContext) {
     stop(id);
     return { ok: true };
   });
-  server.handle(synthesize, ({ id }, { paseo }) => speak(id, paseo));
+  const textOf = (id: string) => replies.find((x) => x.id === id)?.text ?? null;
+  server.handle(synthesize, ({ id }, { paseo }) => speak(audioKey(id), textOf(id), paseo));
+  server.handle(speakText, async ({ text }, { paseo }) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), speakWaitMs)));
+    const audio = await Promise.race([speak(textKey(text), text, paseo), later]).finally(() => clearTimeout(timer));
+    return { audio };
+  });
   server.handle(speechStatus, async ({ id }) => ({
-    state: (await cache.has(cacheKey(await loadSettings(), id)))
+    state: (await cache.has(cacheKey(await loadSettings(), audioKey(id))))
       ? ("ready" as const)
-      : jobs.has(id)
+      : jobs.has(audioKey(id))
         ? ("working" as const)
-        : replies.some((x) => x.id === id)
+        : textOf(id) !== null
           ? ("idle" as const)
           : ("expired" as const),
   }));
@@ -171,7 +187,8 @@ export default function contribute(server: PluginServerContext) {
     const text = await turnReply(agent.timeline, event.outcome.kind, event.turnId);
     if (!text) return;
     const settings = await loadSettings().catch(() => null);
-    const id = randomUUID();
+    const audio = textKey(text);
+    const id = `${randomUUID()}.${audio}`;
     const auto: Mode = settings ? (settings.chats[event.agent.id] ?? settings.auto) : "off";
     replies.push({ id, agentId: event.agent.id, title: event.agent.title || event.agent.id, text, createdAt: Date.now(), auto });
     while (replies.length > 20) replies.shift();
@@ -188,7 +205,7 @@ export default function contribute(server: PluginServerContext) {
         },
       );
     if (auto !== "off") {
-      void speak(id, paseo, wanted).catch(async (error) => {
+      void speak(audio, text, paseo, wanted).catch(async (error) => {
         if (await wanted) console.error("MiniMax auto synthesis failed:", String(error));
       });
     }
