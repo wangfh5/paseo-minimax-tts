@@ -59,7 +59,11 @@ export const providerModelSchema = z.object({
 });
 export type ProviderModel = z.infer<typeof providerModelSchema>;
 
-export const getSettings = defineRpc({ name:"settings.get", input:z.object({}), output:settingsSchema.extend({hasKey:z.boolean()}) });
+export const getSettings = defineRpc({ name:"settings.get", input:z.object({}), output:settingsSchema.extend({
+ hasKey:z.boolean(),
+ /** Tells other plugins that this version has `speech.speak-text`. */
+ speaksText:z.literal(true),
+}) });
 export const saveSettings = defineRpc({name:"settings.save",input:settingsSchema.extend({apiKey:z.string().max(4096).optional(),clearKey:z.boolean().optional()}),output:z.object({ok:z.boolean()})});
 export const listProviders = defineRpc({ name:"providers.list", input:z.object({}), output:z.array(providerItemSchema) });
 export const listProviderModels = defineRpc({ name:"providers.models", input:z.object({ provider:z.string().min(1) }), output:z.array(providerModelSchema) });
@@ -72,6 +76,11 @@ export const setChatMode = defineRpc({name:"modes.set-chat",input:z.object({agen
 export const recordSchema=z.object({id:z.string(),agentId:z.string(),title:z.string(),text:z.string(),createdAt:z.number(),auto:modeSchema});
 export const listReplies=defineRpc({name:"replies.list",input:z.object({}),output:z.object({items:z.array(recordSchema)})});
 export const synthesize=defineRpc({name:"speech.synthesize",input:z.object({id:z.string()}),output:z.object({base64:z.string(),mimeType:z.literal("audio/mpeg")})});
+/**
+ * For other plugins: speech for any text. Paseo ends an RPC after 30 seconds and long speech takes longer, so `audio` is
+ * null while the work goes on: call again with the same text until it is there. Calling again never starts or bills it twice.
+ */
+export const speakText=defineRpc({name:"speech.speak-text",input:z.object({text:z.string().trim().min(1).max(10_000)}),output:z.object({audio:synthesize.output.nullable()})});
 export const speechStatus=defineRpc({name:"speech.status",input:z.object({id:z.string()}),output:z.object({state:z.enum(["idle","working","ready","expired"])})});
 export const cancel=defineRpc({name:"speech.cancel",input:z.object({id:z.string().optional()}),output:z.object({ok:z.boolean()})});
 export const speechKind="minimax-speech";

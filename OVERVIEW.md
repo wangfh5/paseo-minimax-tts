@@ -10,4 +10,6 @@ Only the daemon talks to MiniMax, sending the reply's text. Before sending, it s
 
 The key is stored in `~/.paseo-minimax-tts/settings.json`, readable only by your user and never sent back to the app. Generated audio is cached in `~/.paseo-minimax-tts/audio` (512 MB by default), so replaying a reply is not billed again.
 
+Other plugins on the same daemon can have text spoken with these settings, billed to the same account; they get the audio, never the key. Homebot Channels uses this for voice replies in Slack and Feishu.
+
 Desktop and web get the full player. The iOS and Android apps play replies through Paseo's audio playback, which cannot pause, seek, or stop, so a reply plays to the end once started. Only the latest 20 replies can be newly synthesized, and none from before a daemon restart; audio already in the cache still plays. A chat archived as soon as its turn ends, as scheduled runs are by default, gets no player row. If an agent splits its answer into several messages, only the last one is read.
