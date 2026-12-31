@@ -19,6 +19,7 @@ import {
   speechKind,
   type Mode,
 } from "./shared/tts";
+import { withLastingPaseo } from "./server/lasting-paseo";
 import { loadSettings, persistSettings, storageDir } from "./server/store";
 import { audioCache } from "./server/cache";
 import { turnReply } from "./server/final";
@@ -37,7 +38,8 @@ const speakWaitMs = 20_000;
 const textKey = (text: string) => createHash("sha256").update(text).digest("hex");
 const audioKey = (replyId: string) => replyId.split(".")[1] ?? replyId;
 
-export default function contribute(server: PluginServerContext) {
+export default function contribute(host: PluginServerContext) {
+  const server = withLastingPaseo(host);
   const replies: Array<{ id: string; agentId: string; title: string; text: string; createdAt: number; auto: Mode }> = [];
   // Keep LLM-cleaned text per (clean config, audio key) so TTS retries do not pay for LLM cleaning again.
   const cleanedTexts = new Map<string, string>();
