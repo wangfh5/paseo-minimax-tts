@@ -58,7 +58,7 @@ paseo plugin add /absolute/path/to/paseo-minimax-tts
 
 ## 使用
 
-1. 在 Paseo 的 **Settings → Plugins** 中点击 paseo-minimax-tts 右侧的 **…** 菜单，选择 **Settings** 打开设置页，也可以在命令面板（⌘K）搜索 **MiniMax speech settings**。
+1. 在 Paseo 的 **Settings → Plugins** 中点击 **MiniMax 语音**，设置就在它的页面上；较早的 Paseo 版本中，点击 paseo-minimax-tts 右侧的 **…** 菜单，选择 **Settings**。也可以在命令面板（⌘K）搜索 **MiniMax speech settings**。
 2. 在设置页填写密钥，选择与密钥匹配的区域，点击 **Save**。
 3. 完成一轮新的 Agent 对话，在聊天页该回复下方的播放器行点击 **Play**。
 4. 浏览器若阻止自动播放，点击 **Play**。

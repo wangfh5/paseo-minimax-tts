@@ -62,7 +62,7 @@ After editing the source, run `paseo plugin reload paseo-minimax-tts`. There is 
 
 ## Usage
 
-1. Open **Settings → Plugins** in Paseo, click the **…** menu of paseo-minimax-tts and choose **Settings**. You can also search **MiniMax speech settings** in the command palette (⌘K).
+1. Open **Settings → Plugins** in Paseo and click **MiniMax speech**: its settings are on that page. In older Paseo versions, click the **…** menu of paseo-minimax-tts and choose **Settings**. You can also search **MiniMax speech settings** in the command palette (⌘K).
 2. Enter your API key, pick the region that matches the key, and click **Save**.
 3. Finish a new agent turn and press **Play** in the player row under the reply.
 4. If the browser blocks autoplay, press **Play** again.
